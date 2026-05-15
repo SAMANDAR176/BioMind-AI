@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioMind AI - Dark & Light Mode</title>
+    <link rel="icon" href="{{ url_for('static', filename='ai-avatar.png') }}" type="image/png">
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script>
+        // Tailwind uchun Dark Mode sozlamasi
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        geminiDark: '#131314',
+                        geminiDarkElement: '#1e1f20',
+                        geminiDarkHover: '#333538',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Zamonaviy va chiroyli Scrollbar (Aylantirgich) */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background-color: rgba(156, 163, 175, 0.5);
+            border-radius: 10px;
+        }
+
+        .dark ::-webkit-scrollbar-thumb {
+            background-color: rgba(75, 85, 99, 0.5);
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(107, 114, 128, 0.8);
+        }
+
+        /* Matn kiritish maydonining o'z-o'zidan cho'zilishini cheklash uchun */
+        textarea {
+            scrollbar-width: thin;
+        }
+    </style>
+</head>
+
+<body
+    class="flex h-screen overflow-hidden font-sans bg-white dark:bg-geminiDark text-gray-800 dark:text-[#e3e3e3] transition-colors duration-300">
+
+    <!-- Mobile Overlay -->
+    <div id="sidebar-overlay" onclick="toggleSidebar()"
+        class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden md:hidden transition-opacity"></div>
+
+    <aside id="sidebar"
+        class="w-72 bg-gray-50 dark:bg-geminiDarkElement flex-col hidden md:flex border-r border-gray-200 dark:border-gray-800 transition-transform duration-300 fixed md:relative z-50 h-full transform -translate-x-full md:translate-x-0">
+        <div class="p-4 flex items-center justify-between">
+            <a href="/"
+                class="flex items-center gap-3 w-full p-3 rounded-full bg-gray-200 dark:bg-transparent dark:hover:bg-geminiDarkHover hover:bg-gray-300 transition text-sm font-medium text-gray-700 dark:text-gray-200">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                Yangi tahlil
+            </a>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-4 py-2 space-y-1">
+            <p class="text-xs text-gray-500 dark:text-gray-400 font-semibold mb-2 ml-2 mt-4">Tarix</p>
+            {% for chat in chats %}
+            <div
+                class="group relative flex items-center justify-between rounded-lg hover:bg-gray-200 dark:hover:bg-geminiDarkHover transition {% if active_chat and active_chat.id == chat.id %}bg-gray-200 dark:bg-geminiDarkHover{% endif %}">
+                <a href="{{ url_for('view_chat', chat_id=chat.id) }}"
+                    class="block w-full text-left truncate p-2 text-sm pr-16 {% if active_chat and active_chat.id == chat.id %}font-medium text-gray-800 dark:text-white{% else %}text-gray-600 dark:text-gray-300{% endif %}">
+                    {% if chat.is_pinned %}📌 {% endif %}{{ chat.title }}
+                </a>
+                <div
+                    class="absolute right-1 flex items-center opacity-0 group-hover:opacity-100 transition bg-gradient-to-l from-gray-200 dark:from-geminiDarkHover pl-2">
+                    <button onclick="pinChat('{{ chat.id }}')" class="p-1 hover:text-blue-500 text-gray-500 transition"
+                        title="Qadash/Olish">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z"></path>
+                        </svg>
+                    </button>
+                    <button onclick="deleteChat('{{ chat.id }}')"
+                        class="p-1 hover:text-red-500 text-gray-500 transition" title="O'chirish">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            {% else %}
+            <p class="text-xs text-gray-400 dark:text-gray-500 ml-2 mt-2">Hali chatlar yo'q</p>
+            {% endfor %}
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative h-full w-full">
+
+        <header
+            class="h-16 flex items-center justify-between px-4 lg:px-6 w-full z-10 bg-white/80 dark:bg-geminiDark/80 backdrop-blur-md sticky top-0 border-b border-gray-200/50 dark:border-gray-800/50">
+            <div class="flex items-center gap-3">
+                <button onclick="toggleSidebar()"
+                    class="p-2 text-gray-500 hover:bg-gray-200 dark:hover:bg-geminiDarkHover rounded-full transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div class="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-white">
+                    <span>BioMind AI</span>
+                    <span
+                        class="text-xs bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded-md font-normal hidden sm:inline-block">3.1
+                        Pro</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <button onclick="toggleTheme()"
+                    class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-geminiDarkHover text-gray-600 dark:text-gray-300 transition">
+                    <svg id="theme-icon-sun" class="w-6 h-6 hidden dark:block" fill="none" stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z">
+                        </path>
+                    </svg>
+                    <svg id="theme-icon-moon" class="w-6 h-6 block dark:hidden" fill="none" stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z">
+                        </path>
+                    </svg>
+                </button>
+
+                <div class="relative group">
+                    <div
+                        class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold text-white cursor-pointer uppercase">
+                        {{ current_user.username[0] if current_user.is_authenticated else 'U' }}
+                    </div>
+                    <!-- Dropdown for Logout -->
+                    <div
+                        class="absolute right-0 mt-2 w-32 bg-white dark:bg-geminiDarkElement border border-gray-200 dark:border-gray-800 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50">
+                        <a href="{{ url_for('logout') }}"
+                            class="block px-4 py-2 text-sm text-red-500 hover:bg-gray-100 dark:hover:bg-geminiDarkHover rounded-lg">
+                            Log out
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div id="chat-container"
+            class="flex-1 overflow-y-auto pt-10 px-4 md:px-20 flex flex-col items-center scroll-smooth">
+            <div id="messages-list" class="w-full max-w-3xl flex flex-col gap-6 relative">
+                {% if not messages %}
+                <div class="text-center w-full mt-10 md:mt-20" id="welcome-screen">
+                    <h1 class="text-3xl md:text-5xl font-semibold mb-8">
+                        <span
+                            class="bg-gradient-to-r from-blue-500 to-purple-600 dark:from-blue-400 dark:to-purple-500 bg-clip-text text-transparent">Salom,
+                            {{ current_user.username }}!</span><br>
+                        <span class="text-gray-500 dark:text-gray-400 text-2xl md:text-4xl mt-2 block">Qanday biologik
+                            namunani tahlil qilamiz?</span>
+                    </h1>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                        <div class="bg-gray-100 dark:bg-geminiDarkElement p-4 rounded-xl hover:bg-gray-200 dark:hover:bg-geminiDarkHover cursor-pointer transition border border-gray-200 dark:border-gray-800"
+                            onclick="insertPrompt(this)">
+                            <p class="text-sm text-gray-700 dark:text-gray-300">Hujayra bo'linishi (mitoz) bosqichlarini
+                                rasmdan aniqlash</p>
+                        </div>
+                        <div class="bg-gray-100 dark:bg-geminiDarkElement p-4 rounded-xl hover:bg-gray-200 dark:hover:bg-geminiDarkHover cursor-pointer transition border border-gray-200 dark:border-gray-800"
+                            onclick="insertPrompt(this)">
+                            <p class="text-sm text-gray-700 dark:text-gray-300">Odam anatomiyasidagi suyaklar
+                                tuzilishini tushuntir</p>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                {% for msg in messages %}
+                {% if msg.role == 'user' %}
+                <div class="flex justify-end w-full">
+                    <div
+                        class="bg-gray-100 dark:bg-geminiDarkElement px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] text-gray-800 dark:text-gray-200">
+                        {{ msg.content }}
+                    </div>
+                </div>
+                {% else %}
+                <div class="flex justify-start w-full gap-4">
+                    <div
+                        class="w-8 h-8 mt-1 rounded-full flex-shrink-0 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-gray-700 bg-white">
+                        <img src="{{ url_for('static', filename='ai-avatar.png') }}" alt="AI Avatar"
+                            class="w-full h-full object-cover">
+                    </div>
+                    <div class="prose dark:prose-invert max-w-[85%] text-gray-800 dark:text-[#e3e3e3] text-sm md:text-base leading-relaxed ai-message-content"
+                        style="color: inherit;">
+                        <!-- Content will be parsed by marked.js below -->
+                        <div class="hidden raw-content">{{ msg.content }}</div>
+                    </div>
+                </div>
+                {% endif %}
+                {% endfor %}
+                {% endif %}
+            </div>
+            <!-- Spacer to allow scrolling behind the absolute input box -->
+            <div class="h-32 w-full flex-shrink-0" id="scroll-spacer"></div>
+        </div>
+
+        <div class="absolute bottom-0 left-0 right-0 p-4 md:p-6 z-20 pointer-events-none">
+            <div class="max-w-3xl mx-auto pointer-events-auto">
+                <div class="backdrop-blur-xl bg-white/60 dark:bg-[#1e1f20]/60 rounded-[32px] p-2 flex items-end gap-2 border border-gray-300/50 dark:border-gray-600/50 shadow-md dark:shadow-lg transition-colors duration-300"
+                    style="-webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);">
+
+                    <input type="file" id="image-upload" accept="image/*" class="hidden">
+                    <button onclick="document.getElementById('image-upload').click()"
+                        class="p-3 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white transition rounded-full hover:bg-gray-200 dark:hover:bg-geminiDarkHover">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4">
+                            </path>
+                        </svg>
+                    </button>
+
+                    <textarea id="message-input"
+                        class="flex-1 bg-transparent text-gray-800 dark:text-gray-100 placeholder-gray-500 resize-none outline-none max-h-48 py-3 px-2"
+                        rows="1" placeholder="Biologiyaga oid savol yozing..."></textarea>
+
+                    <button id="send-button"
+                        class="p-3 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white transition rounded-full hover:bg-gray-200 dark:hover:bg-geminiDarkHover">
+                        <svg class="w-6 h-6 transform rotate-90" fill="currentColor" viewBox="0 0 20 20">
+                            <path
+                                d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-center text-xs text-gray-500 mt-3">
+                    BioMind AI insoniyatga ma'lum bo'lgan fanda tasdiqlangan bilimlarga tayanadi.
+                </p>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let currentChatIdStr = "{{ active_chat.id if active_chat else '' }}";
+        let currentChatId = currentChatIdStr ? parseInt(currentChatIdStr) : null;
+        let selectedImageBase64 = null;
+        let selectedImageMime = null;
+
+        // Generation state
+        let isGenerating = false;
+        let abortController = null;
+        let currentTypeInterval = null;
+        let currentRawText = "";
+        let currentContentContainer = null;
+
+        const imageUpload = document.getElementById('image-upload');
+        const input = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-button');
+        const messagesList = document.getElementById('messages-list');
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const chatContainer = document.getElementById('chat-container');
+
+        function toggleSendButtonState(generating) {
+            isGenerating = generating;
+            if (generating) {
+                // Change to stop icon
+                sendBtn.innerHTML = `<svg class="w-6 h-6 text-gray-500 hover:text-red-500" fill="currentColor" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="1" ry="1"></rect></svg>`;
+            } else {
+                // Change to send icon
+                sendBtn.innerHTML = `<svg class="w-6 h-6 transform rotate-90" fill="currentColor" viewBox="0 0 20 20"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"></path></svg>`;
+            }
+        }
+
+        function stopGenerating() {
+            if (abortController) {
+                abortController.abort();
+                abortController = null;
+            }
+            if (currentTypeInterval) {
+                clearInterval(currentTypeInterval);
+                currentTypeInterval = null;
+                if (currentContentContainer && currentRawText) {
+                    currentContentContainer.innerHTML = marked.parse(currentRawText); // Show what was generated so far, or full if available
+                }
+            }
+            toggleSendButtonState(false);
+            input.disabled = false;
+            sendBtn.disabled = false;
+            sendBtn.classList.remove('opacity-50');
+            input.focus();
+        }
+
+        imageUpload.addEventListener('change', function () {
+            const file = this.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    selectedImageBase64 = e.target.result.split(',')[1];
+                    selectedImageMime = file.type;
+                    input.placeholder = "📷 " + file.name + " tanlandi. Savolingizni yozing...";
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Parse history messages
+        document.querySelectorAll('.ai-message-content').forEach(el => {
+            const rawEl = el.querySelector('.raw-content');
+            if (rawEl) {
+                el.innerHTML = marked.parse(rawEl.textContent);
+            }
+        });
+
+        // Scroll to bottom on load
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        function toggleTheme() {
+            const htmlElement = document.documentElement;
+            htmlElement.classList.toggle('dark');
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+
+            // Toggle for desktop
+            if (window.innerWidth >= 768) {
+                if (sidebar.style.display === 'none') {
+                    sidebar.style.display = 'flex';
+                } else {
+                    sidebar.style.display = 'none';
+                }
+            } else {
+                // Toggle for mobile
+                if (sidebar.classList.contains('-translate-x-full')) {
+                    sidebar.classList.remove('hidden');
+                    // Small delay to allow display:block to apply before animating transform
+                    setTimeout(() => {
+                        sidebar.classList.remove('-translate-x-full');
+                        overlay.classList.remove('hidden');
+                    }, 10);
+                } else {
+                    sidebar.classList.add('-translate-x-full');
+                    overlay.classList.add('hidden');
+                    setTimeout(() => {
+                        sidebar.classList.add('hidden');
+                    }, 300);
+                }
+            }
+        }
+
+        function insertPrompt(el) {
+            input.value = el.innerText;
+            input.focus();
+        }
+
+        async function sendMessage() {
+            if (isGenerating) {
+                stopGenerating();
+                return;
+            }
+
+            const content = input.value.trim();
+            if (!content && !selectedImageBase64) return;
+
+            // Xabarni UI ga qoshamiz
+            if (welcomeScreen) welcomeScreen.style.display = 'none';
+
+            let displayContent = content;
+            if (selectedImageBase64) {
+                displayContent = "📷 [Rasm yuborildi] " + displayContent;
+            }
+
+            const messageHtml = `
+                <div class="flex justify-end mb-6 w-full mt-6">
+                    <div class="bg-gray-100 dark:bg-geminiDarkElement text-gray-800 dark:text-[#e3e3e3] px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] sm:max-w-[75%] shadow-sm">
+                        ${displayContent.replace(/\n/g, '<br>')}
+                    </div>
+                </div>
+            `;
+            messagesList.insertAdjacentHTML('beforeend', messageHtml);
+
+            const reqBody = {
+                content: content,
+                chat_id: currentChatId
+            };
+
+            if (selectedImageBase64) {
+                reqBody.image = selectedImageBase64;
+                reqBody.mimeType = selectedImageMime;
+            }
+
+            // Reset state
+            input.value = '';
+            input.placeholder = "Biologiyaga oid savol yozing...";
+            selectedImageBase64 = null;
+            selectedImageMime = null;
+            imageUpload.value = '';
+
+            input.style.height = 'auto'; // Reset height
+            // DO NOT disable sendBtn so user can click Stop
+
+            toggleSendButtonState(true);
+
+            // Loading message HTML
+            const loadingId = 'loading-' + Date.now();
+            const loadingHTML = `
+                <div id="${loadingId}" class="flex justify-start w-full gap-4 mt-6">
+                    <div class="w-8 h-8 mt-1 rounded-full flex-shrink-0 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-gray-700 bg-white animate-pulse">
+                        <img src="/static/ai-avatar.png" alt="AI Avatar" class="w-full h-full object-cover">
+                    </div>
+                    <div class="flex items-center space-x-2 bg-transparent h-10 px-2 rounded-2xl">
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.4s"></div>
+                    </div>
+                </div>
+            `;
+            messagesList.insertAdjacentHTML('beforeend', loadingHTML);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            try {
+                abortController = new AbortController();
+                const response = await fetch('/api/message', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(reqBody),
+                    signal: abortController.signal
+                });
+
+                const data = await response.json();
+
+                // If it was aborted or no longer generating, do nothing
+                if (!isGenerating) return;
+
+                const loadingEl = document.getElementById(loadingId);
+                if (loadingEl) loadingEl.remove();
+
+                if (data.success) {
+                    if (!currentChatId) {
+                        // Yangi chat yaratildi, URLni yangilash
+                        window.history.pushState({}, '', '/chat/' + data.chat_id);
+                        currentChatId = data.chat_id;
+                        // Sidebar ni ham yangilash mumkin (oddiy refresh yaxshi)
+                        setTimeout(() => window.location.reload(), 2000);
+                    }
+
+                    const aiContentId = 'ai-content-' + Date.now();
+                    const aiHTML = `
+                        <div class="flex justify-start w-full gap-4 mt-6">
+                            <div class="w-8 h-8 mt-1 rounded-full flex-shrink-0 flex items-center justify-center overflow-hidden border border-gray-200 dark:border-gray-700 bg-white">
+                                <img src="/static/ai-avatar.png" alt="AI Avatar" class="w-full h-full object-cover">
+                            </div>
+                            <div id="${aiContentId}" class="prose dark:prose-invert max-w-[85%] text-gray-800 dark:text-[#e3e3e3] text-sm md:text-base leading-relaxed" style="color: inherit;">
+                                <div class="w-2 h-5 bg-blue-500 inline-block animate-pulse"></div>
+                            </div>
+                        </div>
+                    `;
+                    messagesList.insertAdjacentHTML('beforeend', aiHTML);
+
+                    currentContentContainer = document.getElementById(aiContentId);
+                    currentRawText = data.raw_response;
+                    let currentIndex = 0;
+
+                    input.disabled = true;
+
+                    currentTypeInterval = setInterval(() => {
+                        const charsToAdd = Math.floor(Math.random() * 4) + 2;
+                        currentIndex += charsToAdd;
+
+                        if (currentIndex >= currentRawText.length) {
+                            currentIndex = currentRawText.length;
+                            clearInterval(currentTypeInterval);
+                            currentTypeInterval = null;
+                            currentContentContainer.innerHTML = marked.parse(currentRawText);
+
+                            toggleSendButtonState(false);
+                            input.disabled = false;
+                            sendBtn.disabled = false;
+                            sendBtn.classList.remove('opacity-50');
+                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                            input.focus();
+                        } else {
+                            const currentText = currentRawText.substring(0, currentIndex);
+                            currentContentContainer.innerHTML = marked.parse(currentText) + '<span class="inline-block w-2 h-4 ml-1 bg-blue-500 animate-pulse"></span>';
+                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                        }
+                    }, 20);
+
+                } else {
+                    alert(data.error || 'Xatolik yuz berdi');
+                    toggleSendButtonState(false);
+                }
+            } catch (err) {
+                if (err.name === 'AbortError') {
+                    console.log('Fetch aborted');
+                    return;
+                }
+                const loadingEl = document.getElementById(loadingId);
+                if (loadingEl) loadingEl.remove();
+                alert('Tarmoq xatosi.');
+                toggleSendButtonState(false);
+            }
+        }
+
+        // Handle enter key to send message
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        async function deleteChat(chatId) {
+            if (!confirm("Rostdan ham bu suhbatni o'chirib yubormoqchimisiz?")) return;
+            try {
+                const res = await fetch(`/api/chat/${chatId}`, { method: 'DELETE' });
+                if (res.ok) {
+                    if (currentChatId === chatId) {
+                        window.location.href = '/';
+                    } else {
+                        window.location.reload();
+                    }
+                }
+            } catch (err) {
+                alert("Xatolik yuz berdi");
+            }
+        }
+
+        async function pinChat(chatId) {
+            try {
+                const res = await fetch(`/api/chat/${chatId}/pin`, { method: 'POST' });
+                if (res.ok) {
+                    window.location.reload();
+                }
+            } catch (err) {
+                alert("Xatolik yuz berdi");
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+
+        // Auto resize textarea
+        input.addEventListener('input', function () {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+            if (this.value === '') this.style.height = 'auto';
+        });
+    </script>
+</body>
+
+</html>
